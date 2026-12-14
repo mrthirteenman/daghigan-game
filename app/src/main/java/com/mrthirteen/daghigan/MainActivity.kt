@@ -39,12 +39,13 @@ class MainActivity : Activity() {
     private enum class State { IDLE, HOLDING, RESULT }
 
     private lateinit var root: View
+    private lateinit var sectionHome: View
     private lateinit var sectionGame: View
     private lateinit var sectionGuide: View
     private lateinit var sectionContact: View
-    private lateinit var navGame: Button
-    private lateinit var navGuide: Button
-    private lateinit var navContact: Button
+
+    /** -1 = home menu, 0 = بازی, 1 = راهنما, 2 = ارتباط با ما. */
+    private var currentSection = -1
     private lateinit var instagramButton: Button
     private lateinit var statsView: TextView
     private lateinit var counterView: TextView
@@ -103,12 +104,10 @@ class MainActivity : Activity() {
         modeClassic = findViewById(R.id.mode_classic)
         modeReverse = findViewById(R.id.mode_reverse)
         modeTwo = findViewById(R.id.mode_two)
+        sectionHome = findViewById(R.id.section_home)
         sectionGame = findViewById(R.id.section_game)
         sectionGuide = findViewById(R.id.section_guide)
         sectionContact = findViewById(R.id.section_contact)
-        navGame = findViewById(R.id.nav_game)
-        navGuide = findViewById(R.id.nav_guide)
-        navContact = findViewById(R.id.nav_contact)
         instagramButton = findViewById(R.id.instagram_button)
 
         loadProgress()
@@ -118,9 +117,12 @@ class MainActivity : Activity() {
         modeReverse.setOnClickListener { setMode(Mode.REVERSE) }
         modeTwo.setOnClickListener { setMode(Mode.TWO_PLAYER) }
         nextButton.setOnClickListener { newRound() }
-        navGame.setOnClickListener { showSection(0) }
-        navGuide.setOnClickListener { showSection(1) }
-        navContact.setOnClickListener { showSection(2) }
+        findViewById<Button>(R.id.menu_game).setOnClickListener { showSection(0) }
+        findViewById<Button>(R.id.menu_guide).setOnClickListener { showSection(1) }
+        findViewById<Button>(R.id.menu_contact).setOnClickListener { showSection(2) }
+        findViewById<Button>(R.id.back_from_game).setOnClickListener { showSection(-1) }
+        findViewById<Button>(R.id.back_from_guide).setOnClickListener { showSection(-1) }
+        findViewById<Button>(R.id.back_from_contact).setOnClickListener { showSection(-1) }
         instagramButton.setOnClickListener {
             startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://instagram.com/armin13amiri"))
@@ -141,8 +143,18 @@ class MainActivity : Activity() {
             }
         }
 
-        showSection(0)
+        // Land on the home menu; the game is prepared behind it.
+        showSection(-1)
         setMode(Mode.CLASSIC)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (currentSection != -1) {
+            showSection(-1)
+        } else {
+            super.onBackPressed()
+        }
     }
 
     override fun onDestroy() {
@@ -155,21 +167,13 @@ class MainActivity : Activity() {
     // Round flow
     // ------------------------------------------------------------------
 
-    /** Bottom navigation: 0 = بازی, 1 = راهنما, 2 = ارتباط با ما. */
+    /** Home menu first: -1 = منو, 0 = بازی, 1 = راهنما, 2 = ارتباط با ما. */
     private fun showSection(index: Int) {
+        currentSection = index
+        sectionHome.visibility = if (index == -1) View.VISIBLE else View.GONE
         sectionGame.visibility = if (index == 0) View.VISIBLE else View.GONE
         sectionGuide.visibility = if (index == 1) View.VISIBLE else View.GONE
         sectionContact.visibility = if (index == 2) View.VISIBLE else View.GONE
-        val buttons = listOf(navGame, navGuide, navContact)
-        buttons.forEachIndexed { i, button ->
-            if (i == index) {
-                button.setBackgroundResource(R.drawable.nav_selected)
-                button.setTextColor(Color.parseColor("#3E2723"))
-            } else {
-                button.setBackgroundResource(R.drawable.nav_unselected)
-                button.setTextColor(Color.WHITE)
-            }
-        }
     }
 
     private fun setMode(newMode: Mode) {
@@ -201,10 +205,10 @@ class MainActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         state = State.IDLE
         root.setBackgroundResource(R.drawable.bg_gradient)
-        resultView.text = ""
-        resultView.visibility = View.GONE
+        resultView.text = "نتیجه‌ت اینجا دیده میشه"
+        resultView.visibility = View.VISIBLE
         timerView.visibility = View.GONE
-        nextButton.visibility = View.GONE
+        nextButton.visibility = View.VISIBLE
 
         specialRound = pendingSpecial
         if (specialRound) {
@@ -213,7 +217,8 @@ class MainActivity : Activity() {
             bannerView.text = "⭐ مرحله خفن ⭐"
             bannerView.visibility = View.VISIBLE
         } else {
-            bannerView.visibility = View.GONE
+            // INVISIBLE (not GONE) keeps the fixed-height target block stable.
+            bannerView.visibility = View.INVISIBLE
             targetMs = when (mode) {
                 Mode.CLASSIC -> targetForLevel(level)
                 Mode.REVERSE -> levelTargets[Random.nextInt(levelTargets.size)]
@@ -269,8 +274,8 @@ class MainActivity : Activity() {
         state = State.HOLDING
         startAt = SystemClock.elapsedRealtime()
         holdButton.text = "…"
-        resultView.text = ""
-        resultView.visibility = View.GONE
+        resultView.text = "در حال شمردن…"
+        resultView.visibility = View.VISIBLE
         if (specialRound || (mode == Mode.CLASSIC && level >= 3)) {
             scheduleDistraction()
         }
@@ -287,8 +292,8 @@ class MainActivity : Activity() {
         state = State.HOLDING
         startAt = SystemClock.elapsedRealtime()
         holdButton.text = "بزن!"
-        resultView.text = ""
-        resultView.visibility = View.GONE
+        resultView.text = "در حال شمردن…"
+        resultView.visibility = View.VISIBLE
         timerView.visibility = View.VISIBLE
         val visibleForMs = max(600L, minOf(1500L, targetMs * 2 / 5))
         val tick = object : Runnable {
@@ -355,16 +360,15 @@ class MainActivity : Activity() {
         }
 
         resultView.text =
-            "$verdict\nزمان تو: ${faSeconds(actualMs)} ثانیه" +
-                "\nخطا: ${fa(errorMs)} میلی‌ثانیه" +
-                "\nامتیاز: ${fa(points)}" + extra
+            "$verdict\nزمان تو: ${faSeconds(actualMs)} ثانیه  •  خطا: ${fa(errorMs)} میلی‌ثانیه" +
+                "\nامتیاز این دور: ${fa(points)}  •  بهترین رکورد: ${fa(bestRound)}" + extra
 
         if (mode == Mode.TWO_PLAYER && !specialRound) {
             if (twoPlayerTurn == 1) {
                 player1ErrorMs = errorMs
                 twoPlayerTurn = 2
                 resultView.text = resultView.text.toString() +
-                    "\nحالا نوبت بازیکن ۲ — «مرحله بعد» رو بزن."
+                    "\nحالا نوبت بازیکن ۲ — «بازی جدید» رو بزن."
             } else {
                 val winner = when {
                     errorMs < player1ErrorMs -> "بازیکن ۲ برد! 🏆"
@@ -374,9 +378,8 @@ class MainActivity : Activity() {
                 if (errorMs < player1ErrorMs) player2Points++
                 if (errorMs > player1ErrorMs) player1Points++
                 resultView.text = resultView.text.toString() +
-                    "\nخطای بازیکن ۱: ${fa(player1ErrorMs)} میلی‌ثانیه" +
-                    "\n$winner" +
-                    "\nبردها — بازیکن ۱: ${fa(player1Points)} | بازیکن ۲: ${fa(player2Points)}"
+                    "\nخطای بازیکن ۱: ${fa(player1ErrorMs)} میلی‌ثانیه  •  $winner" +
+                    "  •  بردها: بازیکن ۱ ${fa(player1Points)} — بازیکن ۲ ${fa(player2Points)}"
                 twoPlayerTurn = 1
                 player1ErrorMs = -1L
             }
