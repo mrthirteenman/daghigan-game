@@ -1,0 +1,77 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare release keystore
+        id: keystore
+        env:
+          KEYSTORE_PASSWORD: 808e8c32d48d140a93791ec5d47f99f6
+          KEY_PASSWORD: c561fb755d8ca7734455a230e6e8bdbb
+        run: |
+          if [ -f release.keystore.b64 ]; then
+            base64 -d release.keystore.b64 > release.keystore
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -keystore release.keystore -alias daghigan -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -storetype pkcs12 -dname "CN=Mr Thirteen, O=Mr Thirteen, C=IR"
+            base64 -w0 release.keystore > release.keystore.b64
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f app-icon.png.b64 ]; then mkdir -p app/src/main/res/mipmap-xxxhdpi && base64 -d app-icon.png.b64 > app/src/main/res/mipmap-xxxhdpi/ic_launcher.png; fi
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: 808e8c32d48d140a93791ec5d47f99f6
+          KEY_ALIAS: daghigan
+          KEY_PASSWORD: c561fb755d8ca7734455a230e6e8bdbb
+        run: gradle assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: daghigan-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish release APK
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          if gh release view v1.0 >/dev/null 2>&1; then
+            gh release upload v1.0 "$APK" --clobber
+          else
+            gh release create v1.0 "$APK" --title "v1.0" --notes "دقیقاً ۱٫۰ — دکمه رو دقیقاً سر زمان هدف ول کن؛ حالت کلاسیک، معکوس و دو نفره، و هر سیزده حدس درست یک مرحله خفن."
+          fi
+
+      - name: Commit release keystore
+        if: steps.keystore.outputs.created == 'true'
+        run: |
+          git config user.name "Mr Thirteen"
+          git config user.email "mrthirteenman@users.noreply.github.com"
+          git add release.keystore.b64
+          git commit -m "Add release keystore [skip ci]"
+          git push
