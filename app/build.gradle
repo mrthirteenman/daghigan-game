@@ -22,7 +22,10 @@ android {
             storeFile file('../release.keystore')
             storePassword System.getenv('KEYSTORE_PASSWORD')
             keyAlias System.getenv('KEY_ALIAS')
-            keyPassword System.getenv('KEY_PASSWORD')
+            // PKCS12 keystores use the store password for the key too —
+            // keytool ignores a separate -keypass, so keyPassword must be
+            // the KEYSTORE_PASSWORD, not KEY_PASSWORD.
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
             storeType 'pkcs12'
         }
     }
