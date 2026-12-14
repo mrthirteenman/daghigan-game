@@ -2,7 +2,9 @@ package com.mrthirteen.daghigan
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Bundle
@@ -14,7 +16,6 @@ import android.os.Vibrator
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
-import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
@@ -37,7 +38,14 @@ class MainActivity : Activity() {
     private enum class Mode { CLASSIC, REVERSE, TWO_PLAYER }
     private enum class State { IDLE, HOLDING, RESULT }
 
-    private lateinit var root: ScrollView
+    private lateinit var root: View
+    private lateinit var sectionGame: View
+    private lateinit var sectionGuide: View
+    private lateinit var sectionContact: View
+    private lateinit var navGame: Button
+    private lateinit var navGuide: Button
+    private lateinit var navContact: Button
+    private lateinit var instagramButton: Button
     private lateinit var statsView: TextView
     private lateinit var counterView: TextView
     private lateinit var bannerView: TextView
@@ -95,6 +103,13 @@ class MainActivity : Activity() {
         modeClassic = findViewById(R.id.mode_classic)
         modeReverse = findViewById(R.id.mode_reverse)
         modeTwo = findViewById(R.id.mode_two)
+        sectionGame = findViewById(R.id.section_game)
+        sectionGuide = findViewById(R.id.section_guide)
+        sectionContact = findViewById(R.id.section_contact)
+        navGame = findViewById(R.id.nav_game)
+        navGuide = findViewById(R.id.nav_guide)
+        navContact = findViewById(R.id.nav_contact)
+        instagramButton = findViewById(R.id.instagram_button)
 
         loadProgress()
         tone = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
@@ -103,6 +118,14 @@ class MainActivity : Activity() {
         modeReverse.setOnClickListener { setMode(Mode.REVERSE) }
         modeTwo.setOnClickListener { setMode(Mode.TWO_PLAYER) }
         nextButton.setOnClickListener { newRound() }
+        navGame.setOnClickListener { showSection(0) }
+        navGuide.setOnClickListener { showSection(1) }
+        navContact.setOnClickListener { showSection(2) }
+        instagramButton.setOnClickListener {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://instagram.com/armin13amiri"))
+            )
+        }
 
         holdButton.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -118,6 +141,7 @@ class MainActivity : Activity() {
             }
         }
 
+        showSection(0)
         setMode(Mode.CLASSIC)
     }
 
@@ -131,6 +155,23 @@ class MainActivity : Activity() {
     // Round flow
     // ------------------------------------------------------------------
 
+    /** Bottom navigation: 0 = بازی, 1 = راهنما, 2 = ارتباط با ما. */
+    private fun showSection(index: Int) {
+        sectionGame.visibility = if (index == 0) View.VISIBLE else View.GONE
+        sectionGuide.visibility = if (index == 1) View.VISIBLE else View.GONE
+        sectionContact.visibility = if (index == 2) View.VISIBLE else View.GONE
+        val buttons = listOf(navGame, navGuide, navContact)
+        buttons.forEachIndexed { i, button ->
+            if (i == index) {
+                button.setBackgroundResource(R.drawable.nav_selected)
+                button.setTextColor(Color.parseColor("#3E2723"))
+            } else {
+                button.setBackgroundResource(R.drawable.nav_unselected)
+                button.setTextColor(Color.WHITE)
+            }
+        }
+    }
+
     private fun setMode(newMode: Mode) {
         mode = newMode
         twoPlayerTurn = 1
@@ -140,21 +181,28 @@ class MainActivity : Activity() {
     }
 
     private fun highlightModeButtons() {
-        val selected = Color.parseColor("#C9A227")
-        val normal = Color.parseColor("#333333")
-        modeClassic.setBackgroundColor(if (mode == Mode.CLASSIC) selected else normal)
-        modeReverse.setBackgroundColor(if (mode == Mode.REVERSE) selected else normal)
-        modeTwo.setBackgroundColor(if (mode == Mode.TWO_PLAYER) selected else normal)
-        modeClassic.setTextColor(Color.WHITE)
-        modeReverse.setTextColor(Color.WHITE)
-        modeTwo.setTextColor(Color.WHITE)
+        val buttons = listOf(
+            modeClassic to Mode.CLASSIC,
+            modeReverse to Mode.REVERSE,
+            modeTwo to Mode.TWO_PLAYER
+        )
+        for ((button, buttonMode) in buttons) {
+            if (mode == buttonMode) {
+                button.setBackgroundResource(R.drawable.chip_selected)
+                button.setTextColor(Color.parseColor("#3E2723"))
+            } else {
+                button.setBackgroundResource(R.drawable.chip_unselected)
+                button.setTextColor(Color.WHITE)
+            }
+        }
     }
 
     private fun newRound() {
         handler.removeCallbacksAndMessages(null)
         state = State.IDLE
-        root.setBackgroundColor(Color.parseColor("#111111"))
+        root.setBackgroundResource(R.drawable.bg_gradient)
         resultView.text = ""
+        resultView.visibility = View.GONE
         timerView.visibility = View.GONE
         nextButton.visibility = View.GONE
 
@@ -222,6 +270,7 @@ class MainActivity : Activity() {
         startAt = SystemClock.elapsedRealtime()
         holdButton.text = "…"
         resultView.text = ""
+        resultView.visibility = View.GONE
         if (specialRound || (mode == Mode.CLASSIC && level >= 3)) {
             scheduleDistraction()
         }
@@ -230,7 +279,7 @@ class MainActivity : Activity() {
     private fun finishHold() {
         val heldMs = SystemClock.elapsedRealtime() - startAt
         handler.removeCallbacksAndMessages(null)
-        root.setBackgroundColor(Color.parseColor("#111111"))
+        root.setBackgroundResource(R.drawable.bg_gradient)
         judge(heldMs)
     }
 
@@ -239,6 +288,7 @@ class MainActivity : Activity() {
         startAt = SystemClock.elapsedRealtime()
         holdButton.text = "بزن!"
         resultView.text = ""
+        resultView.visibility = View.GONE
         timerView.visibility = View.VISIBLE
         val visibleForMs = max(600L, minOf(1500L, targetMs * 2 / 5))
         val tick = object : Runnable {
@@ -334,6 +384,7 @@ class MainActivity : Activity() {
 
         saveProgress()
         updateStats()
+        resultView.visibility = View.VISIBLE
         nextButton.visibility = View.VISIBLE
         vibrate(if (correct) 120 else 60)
     }
@@ -354,7 +405,7 @@ class MainActivity : Activity() {
                 0 -> {
                     root.setBackgroundColor(Color.parseColor("#FFD54F"))
                     handler.postDelayed(
-                        { root.setBackgroundColor(Color.parseColor("#111111")) }, 160
+                        { root.setBackgroundResource(R.drawable.bg_gradient) }, 160
                     )
                 }
                 1 -> tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
