@@ -45,4 +45,10 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
+
+    // Output APK named after the app + version (Daghigan-1.0.apk) so
+    // downloads do not get mixed up with other apps' app-release.apk.
+    applicationVariants.all { variant ->
+        variant.outputs.all { outputFileName = "Daghigan-${variant.versionName}.apk" }
+    }
 }
